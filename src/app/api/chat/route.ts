@@ -119,9 +119,20 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("Agent error", err);
-    return NextResponse.json(
-      { error: "The assistant hit an error. Please try again.", conversationId },
-      { status: 502 },
-    );
+    return NextResponse.json({ error: describeAgentError(err), conversationId }, { status: 502 });
   }
+}
+
+// Turns provider errors into a clear, non-secret message so setup problems are easy to spot.
+function describeAgentError(err: unknown): string {
+  const status = (err as { status?: number })?.status;
+  const text = err instanceof Error ? err.message : String(err);
+  if (status === 401) return "The assistant's AI key was rejected (401). Check ANTHROPIC_API_KEY in Vercel.";
+  if (status === 403) return "The AI key isn't allowed to use this API (403). Check ANTHROPIC_API_KEY.";
+  if (status === 404) return "The AI model wasn't found (404). Check ANTHROPIC_MODEL in Vercel.";
+  if (status === 429) return "The AI service is rate-limiting requests (429). Please wait a minute.";
+  if (/credit balance/i.test(text)) return "The AI account has no credit. Add credit in the Claude Console.";
+  if (status === 400) return "The AI service rejected the request (400). See the server logs for details.";
+  if (status && status >= 500) return "The AI service is having trouble right now. Please try again shortly.";
+  return "The assistant hit an error. Please try again.";
 }
